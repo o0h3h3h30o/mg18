@@ -134,3 +134,36 @@ _modules/*
 
 # Claude worktrees (local only)
 .claude/worktrees/
+
+#-------------------------
+# Server-local files (aaPanel / certbot / PHP)
+#-------------------------
+/.user.ini
+/.htaccess
+/.well-known/
+
+# aaPanel default pages, not part of the app.
+# Anchored: public/404.html and public/.htaccess are real and stay tracked.
+/index.html
+/public/index.html
+/404.html
+/502.html
+/public/502.html
+
+#-------------------------
+# Database dumps
+#-------------------------
+# Root only - sql/*.sql are real migrations and stay tracked.
+/*.sql
+/*.sql.gz
+
+#-------------------------
+# Scratch files left on the server
+#-------------------------
+/public/checkkk.php
+/public/test.jpg
+/public/testtt.avif
+/public/18usc.html1
+
+# Zip-upload extraction scratch
+/writable/tmp/
