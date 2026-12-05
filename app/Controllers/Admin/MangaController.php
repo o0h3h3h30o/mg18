@@ -200,6 +200,142 @@ class MangaController extends BaseController
      */
     public function uploadCover($id)
     {
+        // Big source images (3.5k x 5k PNG) blow past the 128M default inside GD,
+        // which dies as a PHP fatal and nginx (fastcgi_intercept_errors on) turns
+        // that into a blank "500 Internal Server Error" with nothing in the logs.
+        // cover_upload_guard() raises the limits and, if it still dies, writes the
+        // fatal to writable/logs/cover-upload.log.
+        cover_upload_guard('uploadCover(' . $id . ')');
+
+        $incoming = $this->request->getFile('cover_file');
+        cover_debug_log(sprintf(
+            'uploadCover(%s) start file=%s size=%s err=%s url=%s',
+            $id,
+            $incoming ? $incoming->getName() : '-',
+            $incoming ? $incoming->getSize() : '-',
+            $incoming ? $incoming->getError() : '-',
+            $this->request->getPost('image_url') ?: '-'
+        ));
+
+        try {
+            return $this->doUploadCover($id);
+        } catch (\Throwable $e) {
+            $msg = 'uploadCover(' . $id . ') failed: ' . $e->getMessage()
+                . ' @ ' . $e->getFile() . ':' . $e->getLine();
+            log_message('error', $msg);
+            cover_debug_log($msg);
+
+            return $this->response->setJSON([
+                'status' => 0,
+                'msg'    => 'Upload failed: ' . $e->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * Pick a random proxy from the shared pool in .env (the same pool the
+     * crawler uses), or fall back to the single CURL_PROXY entry.
+     */
+    private function getRandomProxy(): string
+    {
+        $ips = env('CURL_PROXY_IPS', '');
+        $ipList = $ips ? array_values(array_filter(array_map('trim', explode(',', $ips)))) : [];
+
+        if ($ipList === []) {
+            return (string) env('CURL_PROXY', '');
+        }
+
+        $ip   = $ipList[array_rand($ipList)];
+        $user = (string) env('CURL_PROXY_USER', '');
+        $pass = (string) env('CURL_PROXY_PASS', '');
+        $port = (string) env('CURL_PROXY_PORT', '50100');
+
+        return $user !== ''
+            ? "http://{$user}:{$pass}@{$ip}:{$port}"
+            : "http://{$ip}:{$port}";
+    }
+
+    /**
+     * Download a cover image.
+     *
+     * Cloudflare-protected hosts answer this server's datacenter IP with a 403
+     * WAF page ("Sorry, you have been blocked"), so go through the proxy pool
+     * first and only try a direct request as a last resort. A 200 that carries
+     * text/* is also a block page, not an image.
+     *
+     * @return array{0: string|null, 1: int, 2: string, 3: string}
+     */
+    private function fetchCoverData(string $imageUrl): array
+    {
+        $referer = parse_url($imageUrl, PHP_URL_SCHEME) . '://' . parse_url($imageUrl, PHP_URL_HOST) . '/';
+
+        $routes = [];
+        for ($i = 0; $i < 3; $i++) {
+            $proxy = $this->getRandomProxy();
+            if ($proxy !== '' && !in_array($proxy, $routes, true)) {
+                $routes[] = $proxy;
+            }
+        }
+        $routes[] = ''; // direct
+
+        $httpCode = 0;
+        $curlErr  = '';
+        $tried    = [];
+        $details  = [];
+
+        foreach ($routes as $proxy) {
+            $label   = $proxy === '' ? 'direct' : 'proxy ' . parse_url($proxy, PHP_URL_HOST);
+            $tried[] = $label;
+
+            $ch = curl_init($imageUrl);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT        => 25,
+                CURLOPT_CONNECTTIMEOUT => 10,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_MAXREDIRS      => 5,
+                CURLOPT_SSL_VERIFYPEER => false,
+                CURLOPT_USERAGENT      => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                CURLOPT_HTTPHEADER     => [
+                    'Accept: image/webp,image/apng,image/*,*/*;q=0.8',
+                    'Referer: ' . $referer,
+                ],
+            ]);
+            if ($proxy !== '') {
+                curl_setopt($ch, CURLOPT_PROXY, $proxy);
+            }
+
+            $imgData     = curl_exec($ch);
+            $httpCode    = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $contentType = (string) curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+            $curlErr     = curl_error($ch);
+            curl_close($ch);
+
+            $isBlockPage = str_starts_with($contentType, 'text/');
+
+            if ($imgData !== false && $imgData !== '' && $httpCode === 200 && !$isBlockPage) {
+                log_message('info', 'uploadCover fetched ' . $imageUrl . ' via ' . $label);
+
+                return [$imgData, 200, '', implode(' -> ', $tried)];
+            }
+
+            if ($isBlockPage && $httpCode === 200) {
+                $httpCode = 403; // 200 + HTML = blocked, report it as such
+            }
+
+            $details[] = $label . ': HTTP ' . $httpCode . ' ' . $contentType . ' ' . $curlErr;
+        }
+
+        // Logger threshold is 4 (error) in production, so this is the only level
+        // that actually reaches writable/logs.
+        log_message('error', 'uploadCover could not fetch ' . $imageUrl . ' - '
+            . implode(' | ', $details));
+
+        return [null, $httpCode, $curlErr, implode(' -> ', $tried)];
+    }
+
+    private function doUploadCover($id)
+    {
         $manga = $this->model->find($id);
         if (!$manga) {
             return $this->response->setJSON(['status' => 0, 'msg' => 'Manga not found']);
@@ -217,8 +353,8 @@ class MangaController extends BaseController
         if ($file && $file->isValid() && !$file->hasMoved()) {
             // Upload file
             $mime = $file->getMimeType();
-            if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp'])) {
-                return $this->response->setJSON(['status' => 0, 'msg' => 'Invalid image type']);
+            if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'image/avif'])) {
+                return $this->response->setJSON(['status' => 0, 'msg' => 'Invalid image type (got: ' . $mime . ')']);
             }
             $tmpFile = $file->getTempName();
         } elseif ($imageUrl) {
@@ -227,25 +363,12 @@ class MangaController extends BaseController
             if (!$imageUrl) {
                 return $this->response->setJSON(['status' => 0, 'msg' => 'Invalid URL']);
             }
-            $ch = curl_init($imageUrl);
-            curl_setopt_array($ch, [
-                CURLOPT_RETURNTRANSFER => true,
-                CURLOPT_TIMEOUT        => 30,
-                CURLOPT_FOLLOWLOCATION => true,
-                CURLOPT_MAXREDIRS      => 5,
-                CURLOPT_SSL_VERIFYPEER => false,
-                CURLOPT_USERAGENT      => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-                CURLOPT_HTTPHEADER     => [
-                    'Accept: image/webp,image/apng,image/*,*/*;q=0.8',
-                    'Referer: ' . parse_url($imageUrl, PHP_URL_SCHEME) . '://' . parse_url($imageUrl, PHP_URL_HOST) . '/',
-                ],
-            ]);
-            $imgData = curl_exec($ch);
-            $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            $curlErr = curl_error($ch);
-            curl_close($ch);
+            [$imgData, $httpCode, $curlErr, $tried] = $this->fetchCoverData($imageUrl);
             if (!$imgData || $httpCode !== 200) {
-                return $this->response->setJSON(['status' => 0, 'msg' => 'Cannot fetch image: ' . ($curlErr ?: 'HTTP ' . $httpCode)]);
+                return $this->response->setJSON([
+                    'status' => 0,
+                    'msg'    => 'Cannot fetch image: ' . ($curlErr ?: 'HTTP ' . $httpCode) . ' [tried: ' . $tried . ']',
+                ]);
             }
             // Validate image data
             $tmpFile = tempnam(sys_get_temp_dir(), 'cover_');
@@ -256,26 +379,23 @@ class MangaController extends BaseController
                 @unlink($tmpFile);
                 return $this->response->setJSON(['status' => 0, 'msg' => 'Invalid image type from URL (got: ' . $mime . ')']);
             }
+        } elseif ($file && $file->getError() !== UPLOAD_ERR_NO_FILE) {
+            // e.g. UPLOAD_ERR_INI_SIZE: the browser sent it, PHP refused it.
+            return $this->response->setJSON([
+                'status' => 0,
+                'msg'    => 'Upload rejected by PHP: ' . $file->getErrorString()
+                    . ' (upload_max_filesize=' . ini_get('upload_max_filesize')
+                    . ', post_max_size=' . ini_get('post_max_size') . ')',
+            ]);
         } else {
             return $this->response->setJSON(['status' => 0, 'msg' => 'No file or URL provided']);
         }
 
         $tmpFile = convert_avif_to_jpeg($tmpFile);
 
-        // Save cover_250x350.jpg
-        $imgService = \Config\Services::image();
-        $imgService->withFile($tmpFile)
-            ->resize(250, 350, true, 'height')
-            ->save($savePath . 'cover_250x350.jpg', 90);
-
-        // Generate thumbnails
-        $imgService->withFile($savePath . 'cover_250x350.jpg')
-            ->resize(150, 210, true, 'height')
-            ->save($savePath . 'cover_thumb.jpg', 85);
-
-        $imgService->withFile($savePath . 'cover_250x350.jpg')
-            ->resize(100, 140, true, 'height')
-            ->save($savePath . 'cover_thumb_2.webp', 85);
+        // Writes cover_250x350.jpg + both thumbnails, via Imagick instead of GD
+        // when the source is too big for GD to decode inside memory_limit.
+        build_cover_images($tmpFile, $savePath);
 
         // Cleanup temp file from URL fetch
         if ($imageUrl && $tmpFile) {
@@ -285,7 +405,7 @@ class MangaController extends BaseController
         return $this->response->setJSON([
             'status' => 1,
             'msg' => 'Cover updated',
-            'cover' => '/manga/' . $manga->slug . '/cover/cover_250x350.jpg?t=' . time(),
+            'cover' => rtrim(config('Manga')->cdnUrl, '/') . '/manga/' . $manga->slug . '/cover/cover_250x350.jpg?t=' . time(),
         ]);
     }
 
@@ -548,12 +668,36 @@ class MangaController extends BaseController
         ]);
 
         // Handle cover: file upload or URL fetch
+        cover_upload_guard('store(' . $id . ')');
+
         $tmpFile = null;
         $file = $this->request->getFile('cover');
         $coverUrl = $this->request->getPost('cover_url');
 
+        cover_debug_log(sprintf(
+            'store(%s) slug=%s file=%s size=%s err=%s url=%s',
+            $id,
+            $slug,
+            $file ? $file->getName() : '-',
+            $file ? $file->getSize() : '-',
+            $file ? $file->getError() : '-',
+            $coverUrl ?: '-'
+        ));
+
+        $coverError = null;
+
         if ($file && $file->isValid() && !$file->hasMoved()) {
-            $tmpFile = $file->getTempName();
+            $mime = $file->getMimeType();
+            if (in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'image/avif'])) {
+                $tmpFile = $file->getTempName();
+            } else {
+                // Keep going: the manga row and its relations still have to be saved.
+                $coverError = 'invalid image type (got: ' . $mime . ')';
+            }
+        } elseif ($file && $file->getError() !== UPLOAD_ERR_NO_FILE) {
+            $coverError = 'rejected by PHP: ' . $file->getErrorString()
+                . ' (upload_max_filesize=' . ini_get('upload_max_filesize')
+                . ', post_max_size=' . ini_get('post_max_size') . ')';
         } elseif ($coverUrl) {
             $coverUrl = filter_var($coverUrl, FILTER_VALIDATE_URL);
             if ($coverUrl) {
@@ -579,21 +723,16 @@ class MangaController extends BaseController
         }
 
         if ($tmpFile) {
-            $tmpFile = convert_avif_to_jpeg($tmpFile);
-            $savePath = config('Manga')->savePath . $slug . '/cover/';
-            if (!is_dir($savePath)) {
-                mkdir($savePath, 0755, true);
+            try {
+                $tmpFile = convert_avif_to_jpeg($tmpFile);
+                build_cover_images($tmpFile, config('Manga')->savePath . $slug . '/cover/');
+            } catch (\Throwable $e) {
+                $coverError = $e->getMessage();
+                $msg = 'store(' . $id . ') cover failed: ' . $coverError
+                    . ' @ ' . $e->getFile() . ':' . $e->getLine();
+                log_message('error', $msg);
+                cover_debug_log($msg);
             }
-            $imgService = \Config\Services::image();
-            $imgService->withFile($tmpFile)
-                ->resize(250, 350, true, 'height')
-                ->save($savePath . 'cover_250x350.jpg', 90);
-            $imgService->withFile($savePath . 'cover_250x350.jpg')
-                ->resize(150, 210, true, 'height')
-                ->save($savePath . 'cover_thumb.jpg', 85);
-            $imgService->withFile($savePath . 'cover_250x350.jpg')
-                ->resize(100, 140, true, 'height')
-                ->save($savePath . 'cover_thumb_2.webp', 85);
             if ($coverUrl && $tmpFile) {
                 @unlink($tmpFile);
             }
@@ -662,6 +801,11 @@ class MangaController extends BaseController
                 $tagId = $tag->id;
             }
             $this->db->table('manga_tag')->insert(['manga_id' => $id, 'tag_id' => $tagId]);
+        }
+
+        if ($coverError !== null) {
+            return redirect()->to('/admin/manga/edit/' . $id)
+                ->with('error', 'Manga created, but the cover failed: ' . $coverError . ' - re-upload it here.');
         }
 
         return redirect()->to('/admin/manga/edit/' . $id)->with('success', 'Manga created successfully.');

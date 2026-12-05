@@ -106,7 +106,7 @@
                         <label class="form-label">Cover</label>
                         <div class="mb-2 text-center">
                             <?php if ($isEdit): ?>
-                            <img src="/manga/<?= $item->slug ?>/cover/cover_250x350.jpg?t=<?= time() ?>" class="img-fluid rounded border" style="max-height:200px;" id="coverPreview" onerror="this.src='<?= config('Manga')->cdnUrl ?>/manga/<?= $item->slug ?>/cover/cover_250x350.jpg?t=<?= time() ?>'">
+                            <img src="<?= rtrim(config('Manga')->cdnUrl, '/') ?>/manga/<?= $item->slug ?>/cover/cover_250x350.jpg?t=<?= time() ?>" class="img-fluid rounded border" style="max-height:200px;" id="coverPreview" onerror="this.src='/blank.jpeg'">
                             <?php else: ?>
                             <img src="" class="img-fluid rounded border d-none" style="max-height:200px;" id="coverPreview">
                             <?php endif; ?>

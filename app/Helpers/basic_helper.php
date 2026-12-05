@@ -207,3 +207,142 @@ if (!function_exists('normalize_image_to_jpeg')) {
         return '';
     }
 }
+
+if (!function_exists('cover_debug_log')) {
+    /**
+     * Append a line to writable/logs/cover-upload.log.
+     *
+     * Deliberately not log_message(): this has to keep working when the request
+     * is dying from a memory fatal, and it keeps the cover trail out of the
+     * 10 MB/day crawler noise in the normal log.
+     */
+    function cover_debug_log(string $msg): void
+    {
+        @file_put_contents(
+            WRITEPATH . 'logs/cover-upload.log',
+            date('Y-m-d H:i:s') . ' ' . $msg . "\n",
+            FILE_APPEND
+        );
+    }
+}
+
+if (!function_exists('cover_upload_guard')) {
+    /**
+     * Raise the limits image work needs and make sure a PHP fatal still leaves
+     * a trace. nginx runs with fastcgi_intercept_errors on, so a fatal reaches
+     * the browser as a bare "500 Internal Server Error" with no body at all,
+     * and an out-of-memory fatal often cannot even allocate enough to write
+     * through the framework logger - hence the pre-allocated reserve.
+     */
+    function cover_upload_guard(string $context): void
+    {
+        @ini_set('memory_limit', '1024M');
+        // php-fpm kills the worker at request_terminate_timeout = 100s.
+        @set_time_limit(90);
+
+        $reserve = str_repeat(' ', 2 * 1024 * 1024);
+
+        register_shutdown_function(static function () use (&$reserve, $context) {
+            $reserve = null;
+
+            $e = error_get_last();
+            if ($e === null || !in_array($e['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR], true)) {
+                return;
+            }
+
+            $msg = $context . ' FATAL: ' . $e['message'] . ' @ ' . $e['file'] . ':' . $e['line']
+                . ' peak=' . round(memory_get_peak_usage(true) / 1048576, 1) . 'M'
+                . ' limit=' . ini_get('memory_limit');
+
+            cover_debug_log($msg);
+            @log_message('error', $msg);
+        });
+    }
+}
+
+if (!function_exists('build_cover_images')) {
+    /**
+     * Write cover_250x350.jpg, cover_thumb.jpg and cover_thumb_2.webp from $src.
+     *
+     * GD needs roughly 7 bytes per source pixel, so it is the source dimensions
+     * - not the file size - that decide whether the request survives: a 3000x20000
+     * full-page screenshot is 60 MP ~ 410 MB. Anything past the budget goes through
+     * Imagick, which keeps its pixel cache outside PHP's memory_limit.
+     *
+     * convert() is required on the GD path: without it GD keeps the SOURCE format,
+     * so a PNG upload gets written as PNG bytes under a .jpg / .webp filename.
+     *
+     * @throws \RuntimeException on anything that would otherwise surface as a 500
+     */
+    function build_cover_images(string $src, string $savePath): array
+    {
+        $info = @getimagesize($src);
+        if ($info === false) {
+            throw new \RuntimeException('Not a readable image (getimagesize failed)');
+        }
+
+        [$w, $h] = $info;
+        if ($w < 1 || $h < 1) {
+            throw new \RuntimeException('Image has no dimensions');
+        }
+
+        if (!is_dir($savePath) && !@mkdir($savePath, 0755, true) && !is_dir($savePath)) {
+            throw new \RuntimeException('Cannot create ' . $savePath);
+        }
+        if (!is_writable($savePath)) {
+            throw new \RuntimeException('Not writable: ' . $savePath);
+        }
+
+        $main    = $savePath . 'cover_250x350.jpg';
+        $pixels  = $w * $h;
+        $handler = ($pixels > 40000000 && class_exists('Imagick')) ? 'imagick' : 'gd';
+
+        cover_debug_log(sprintf(
+            'build_cover_images src=%s %dx%d (%.1f MP) mime=%s via %s -> %s',
+            $src, $w, $h, $pixels / 1000000, $info['mime'] ?? '?', $handler, $savePath
+        ));
+
+        if ($handler === 'imagick') {
+            $im = new \Imagick();
+            $im->readImage($src . '[0]');
+            $im->setImageBackgroundColor('white');
+            $im = $im->flattenImages();
+            // Same geometry as the GD path: height is the master dimension.
+            $im->resizeImage((int) max(1, round($w * 350 / $h)), 350, \Imagick::FILTER_LANCZOS, 1);
+            $im->setImageFormat('jpeg');
+            $im->setImageCompressionQuality(90);
+            $im->stripImage();
+            $im->writeImage($main);
+            $im->destroy();
+        } else {
+            $imgService = \Config\Services::image();
+            $imgService->withFile($src)
+                ->resize(250, 350, true, 'height')
+                ->convert(IMAGETYPE_JPEG)
+                ->save($main, 90);
+        }
+
+        if (!is_file($main) || filesize($main) === 0) {
+            throw new \RuntimeException('Cover was not written to ' . $main);
+        }
+
+        // Thumbnails come off the 250x350 JPEG, so they are cheap whatever the source was.
+        $imgService = \Config\Services::image();
+        $imgService->withFile($main)
+            ->resize(150, 210, true, 'height')
+            ->convert(IMAGETYPE_JPEG)
+            ->save($savePath . 'cover_thumb.jpg', 85);
+
+        $imgService->withFile($main)
+            ->resize(100, 140, true, 'height')
+            ->convert(IMAGETYPE_WEBP)
+            ->save($savePath . 'cover_thumb_2.webp', 85);
+
+        cover_debug_log(sprintf(
+            'build_cover_images ok %s (%d B) peak=%.1fM',
+            $main, filesize($main), memory_get_peak_usage(true) / 1048576
+        ));
+
+        return ['width' => $w, 'height' => $h, 'handler' => $handler];
+    }
+}

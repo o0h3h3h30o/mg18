@@ -25,16 +25,19 @@ trait BannerMerger
     {
         if (!$top && !$bottom) return false;
 
-        $candidates = [
-            FCPATH . '1.jpg',
-            FCPATH . 'img/banner.png',
-            FCPATH . 'img/banner.jpg',
-        ];
-        $bannerFile = null;
-        foreach ($candidates as $c) {
-            if (is_file($c)) { $bannerFile = $c; break; }
-        }
+        $bannerFile = $this->findBannerFile();
         if (!$bannerFile) return false;
+
+        // Long-strip (webtoon) pages are routinely 1500x28000 or taller. GD keeps
+        // every image uncompressed at ~4 bytes/pixel, and this merge needs the
+        // source, the scaled banner and the final canvas alive at the same time -
+        // around 400MB for one such page. That blows past memory_limit and kills
+        // the request with a PHP fatal (HTTP 500) rather than returning false, so
+        // hand anything that will not fit to ImageMagick, which streams through a
+        // disk-backed cache in a separate process.
+        if (!$this->gdCanMerge($srcPath, $bannerFile, $top, $bottom)) {
+            return $this->mergeBannerImagick($srcPath, $destPath, $mime, $top, $bottom, $bannerFile);
+        }
 
         switch ($mime) {
             case 'image/jpeg': $src = @imagecreatefromjpeg($srcPath); break;
@@ -124,6 +127,136 @@ trait BannerMerger
             $this->mergeBanner($first, $first, $firstMime, true, false);
             $this->mergeBanner($last,  $last,  $lastMime,  false, true);
         }
+    }
+
+    /**
+     * Banner file lookup: public/1.jpg -> public/img/banner.png -> public/img/banner.jpg
+     */
+    private function findBannerFile(): ?string
+    {
+        foreach ([FCPATH . '1.jpg', FCPATH . 'img/banner.png', FCPATH . 'img/banner.jpg'] as $c) {
+            if (is_file($c)) return $c;
+        }
+        return null;
+    }
+
+    /**
+     * Can the GD path merge this page without exhausting memory_limit?
+     *
+     * GD allocates width * height * 4 bytes per truecolor image, and the merge
+     * holds three at once (source, scaled banner, final canvas). Decoding also
+     * peaks well above the final frame size, so budget 2.5x the raw total.
+     */
+    private function gdCanMerge(string $srcPath, string $bannerFile, bool $top, bool $bottom): bool
+    {
+        $info = @getimagesize($srcPath);
+        $bannerInfo = @getimagesize($bannerFile);
+        if (!$info || !$bannerInfo) return false;
+
+        $srcW = (int) $info[0];
+        $srcH = (int) $info[1];
+        if ($srcW < 1 || $srcH < 1 || (int) $bannerInfo[0] < 1) return false;
+
+        $scaledH = (int) round($bannerInfo[1] * ($srcW / $bannerInfo[0]));
+        $finalH  = $srcH + ($top ? $scaledH : 0) + ($bottom ? $scaledH : 0);
+
+        $needed = (int) ($srcW * ($srcH + $scaledH + $finalH) * 4 * 2.5);
+
+        $limit = $this->memoryLimitBytes();
+        if ($limit <= 0) return true;   // no limit configured
+
+        return $needed < ($limit - memory_get_usage(true));
+    }
+
+    /**
+     * Merge the banner with ImageMagick. Used for pages too tall for GD.
+     */
+    private function mergeBannerImagick(string $srcPath, string $destPath, string $mime, bool $top, bool $bottom, string $bannerFile): bool
+    {
+        $bin = $this->imagickBinary();
+        if (!$bin || !function_exists('exec')) {
+            log_message('error', 'mergeBanner: page too large for GD and ImageMagick unavailable: ' . $srcPath);
+            return false;
+        }
+
+        $info = @getimagesize($srcPath);
+        if (!$info || (int) $info[0] < 1) return false;
+
+        $ext = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif'][$mime] ?? null;
+        if (!$ext) return false;
+
+        // Banner scaled to the page width, aspect preserved - same as the GD path.
+        // The parentheses keep -resize scoped to the banner instead of applying
+        // to every image in the list.
+        $scaled = '\( ' . escapeshellarg($bannerFile) . ' -resize ' . ((int) $info[0]) . 'x \)';
+
+        $parts = [];
+        if ($top) $parts[] = $scaled;
+        $parts[] = escapeshellarg($srcPath);
+        if ($bottom) $parts[] = $scaled;
+
+        // Write to a sibling temp file first: convert would otherwise truncate the
+        // source while it is still reading it, since callers pass srcPath === destPath.
+        $tmp = $destPath . '.merge' . getmypid() . '.' . $ext;
+
+        $cmd = escapeshellarg($bin)
+            . ' -limit memory 256MiB -limit map 512MiB '
+            . implode(' ', $parts)
+            . ' -background white -append'
+            . (in_array($mime, ['image/jpeg', 'image/webp'], true) ? ' -quality 90' : '')
+            . ' ' . escapeshellarg($tmp) . ' 2>&1';
+
+        $out = [];
+        $code = 1;
+        exec($cmd, $out, $code);
+
+        if ($code !== 0 || !is_file($tmp) || filesize($tmp) < 1) {
+            if (is_file($tmp)) @unlink($tmp);
+            log_message('error', 'mergeBanner: ImageMagick failed (' . $code . ') for ' . $srcPath . ': ' . implode(' ', $out));
+            return false;
+        }
+
+        if (!@rename($tmp, $destPath)) {
+            @unlink($tmp);
+            log_message('error', 'mergeBanner: could not move merged file into ' . $destPath);
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Path to the ImageMagick binary, or null when it is not installed.
+     */
+    private function imagickBinary(): ?string
+    {
+        static $bin = false;
+        if ($bin !== false) return $bin;
+
+        $bin = null;
+        foreach (['/usr/bin/convert', '/usr/local/bin/convert', '/usr/bin/magick', '/usr/local/bin/magick'] as $c) {
+            if (is_file($c) && is_executable($c)) { $bin = $c; break; }
+        }
+        return $bin;
+    }
+
+    /**
+     * memory_limit in bytes. Returns 0 when unlimited.
+     */
+    private function memoryLimitBytes(): int
+    {
+        $raw = trim((string) ini_get('memory_limit'));
+        if ($raw === '' || $raw === '-1') return 0;
+
+        $unit = strtolower(substr($raw, -1));
+        $value = (int) $raw;
+
+        return match ($unit) {
+            'g' => $value * 1024 * 1024 * 1024,
+            'm' => $value * 1024 * 1024,
+            'k' => $value * 1024,
+            default => $value,
+        };
     }
 
     /**
