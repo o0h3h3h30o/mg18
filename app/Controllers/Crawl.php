@@ -497,6 +497,43 @@ class Crawl extends \CodeIgniter\Controller
     }
 
     /**
+     * First element matching $selector, or null when nothing matches.
+     *
+     * voku/simple-html-dom returns a SimpleHtmlDomBlank object - not null -
+     * from find($selector, 0), so `if ($dom->find($sel, 0))` is always true and
+     * a selector that has stopped matching degrades into a silent empty string
+     * instead of a visible failure. The collection form does report an empty
+     * match, but only through count(): empty() on it is false, it being an
+     * object.
+     */
+    private function domFirst($dom, string $selector)
+    {
+        if (!$dom) return null;
+
+        $found = $dom->find($selector);
+        if (!is_countable($found) || count($found) === 0) return null;
+
+        foreach ($found as $el) return $el;
+
+        return null;
+    }
+
+    /**
+     * All elements matching $selector, as a plain array (empty when no match).
+     */
+    private function domAll($dom, string $selector): array
+    {
+        if (!$dom) return [];
+
+        $found = $dom->find($selector);
+        if (!is_countable($found) || count($found) === 0) return [];
+
+        $out = [];
+        foreach ($found as $el) $out[] = $el;
+
+        return $out;
+    }
+    /**
      * Parse mangadistrict manga detail page (by label, not index)
      */
     private function parseMangaDistrictPage($dom): array
@@ -508,52 +545,58 @@ class Crawl extends \CodeIgniter\Controller
 
         $clean = fn($s) => trim(preg_replace('/\s+/', ' ', strip_tags(html_entity_decode($s, ENT_QUOTES, 'UTF-8'))));
 
-        $titleEl = $dom->find('.post-title h1', 0);
+        // mangadistrict moved the series page onto a child theme (body.mtp-on)
+        // and dropped every selector this relied on. They survive inside the
+        // theme's CSS, so grepping the page still finds them - but they match
+        // nothing in the markup. New selectors come first; the old ones stay as
+        // a fallback for anything still served the previous layout. Chapter
+        // reading pages were not touched, so crawlChapterFromMangaDistrict()
+        // keeps working unchanged.
+        $titleEl = $this->domFirst($dom, 'h1.mtp-title')
+            ?? $this->domFirst($dom, '.post-title h1');
         if ($titleEl) $data['name'] = $clean($titleEl->innertext);
 
-        $items = $dom->find('.post-content_item');
-        foreach ($items as $item) {
-            $heading = $item->find('.summary-heading h5', 0);
+        // Alternative titles only ever existed in the old layout.
+        foreach ($this->domAll($dom, '.post-content_item') as $item) {
+            $heading = $this->domFirst($item, '.summary-heading h5');
             if (!$heading) continue;
-            $label = strtolower(trim($heading->text()));
-            $content = $item->find('.summary-content', 0);
-            if (!$content) continue;
+            if (!str_contains(strtolower(trim($heading->text())), 'alternative')) continue;
 
-            if (str_contains($label, 'alternative')) {
-                $data['otherNames'] = $clean($content->innertext);
-            }
+            $content = $this->domFirst($item, '.summary-content');
+            if ($content) $data['otherNames'] = $clean($content->innertext);
         }
 
-        $author = $dom->find('.author-content', 0);
+        // Author and artist are old-layout only: the new series page does not
+        // display them, so they stay empty for series crawled from it.
+        $author = $this->domFirst($dom, '.author-content');
         if ($author) $data['author'] = $clean($author->innertext);
 
-        $artist = $dom->find('.artist-content', 0);
+        $artist = $this->domFirst($dom, '.artist-content');
         if ($artist) $data['artist'] = $clean($artist->innertext);
 
-        $genres = $dom->find('.genres-content', 0);
-        if ($genres) {
-            foreach ($genres->find('a') as $a) {
-                $name = trim($a->text());
-                if ($name) $data['categories'][] = $name;
-            }
-        }
+        // Genres: a.mtp-chip / .genres-content a
+        // Tags:   a.mtp-tag  / .tags-content a   (new layout prefixes them '#')
+        $catEls = $this->domAll($dom, 'a.mtp-chip');
+        if (!$catEls) $catEls = $this->domAll($dom, '.genres-content a');
 
-        $tags = $dom->find('.tags-content', 0);
-        if ($tags) {
-            foreach ($tags->find('a') as $a) {
-                $name = trim($a->text());
-                if ($name) $data['categories'][] = $name;
-            }
-        }
+        $tagEls = $this->domAll($dom, 'a.mtp-tag');
+        if (!$tagEls) $tagEls = $this->domAll($dom, '.tags-content a');
 
+        foreach (array_merge($catEls, $tagEls) as $a) {
+            $name = trim(ltrim(trim($a->text()), '#'));
+            if ($name !== '') $data['categories'][] = $name;
+        }
         $data['categories'] = array_values(array_unique($data['categories']));
 
-        $summary = $dom->find('.summary__content', 0);
+        $summary = $this->domFirst($dom, '#mtp-summary .mtp-clamp-body')
+            ?? $this->domFirst($dom, '.mtp-summary .mtp-clamp-body')
+            ?? $this->domFirst($dom, '.summary__content');
         if ($summary) $data['summary'] = $clean($summary->innertext);
 
-        $img = $dom->find('.summary_image img', 0);
+        $img = $this->domFirst($dom, '.mtp-cover img')
+            ?? $this->domFirst($dom, '.summary_image img');
         if ($img) {
-            $data['image'] = $img->getAttribute('data-src') ?: $img->getAttribute('src') ?: '';
+            $data['image'] = trim($img->getAttribute('data-src') ?: $img->getAttribute('src') ?: '');
         }
 
         return $data;
@@ -575,15 +618,16 @@ class Crawl extends \CodeIgniter\Controller
             // Extract manga post ID from page
             $postId = '';
             // Try data-id on manga container
-            $mangaEl = $dom->find('.manga-page', 0) ?: $dom->find('#manga-chapters-holder', 0);
+            $mangaEl = $this->domFirst($dom, '#manga-chapters-holder')
+                ?? $this->domFirst($dom, '.manga-page');
             if ($mangaEl) {
-                $postId = $mangaEl->getAttribute('data-id') ?? '';
+                $postId = $mangaEl->getAttribute('data-id') ?: '';
             }
             // Try wp shortlink or input hidden
             if (!$postId) {
-                $shortlink = $dom->find('link[rel="shortlink"]', 0);
+                $shortlink = $this->domFirst($dom, 'link[rel="shortlink"]');
                 if ($shortlink) {
-                    $href = $shortlink->getAttribute('href') ?? '';
+                    $href = $shortlink->getAttribute('href') ?: '';
                     if (preg_match('/\?p=(\d+)/', $href, $m)) {
                         $postId = $m[1];
                     }
@@ -618,7 +662,11 @@ class Crawl extends \CodeIgniter\Controller
     private function extractChapterLinks($dom): array
     {
         $chapters = [];
-        $links = $dom->find('li.wp-manga-chapter a');
+
+        // ol.mtp-ch-list is the child theme's list; li.wp-manga-chapter is the
+        // old Madara layout, which is also what the AJAX endpoint returns.
+        $links = $this->domAll($dom, 'ol.mtp-ch-list a.mtp-ch-a');
+        if (!$links) $links = $this->domAll($dom, 'li.wp-manga-chapter a');
 
         $seenUrl = [];
         $seenNumber = [];
