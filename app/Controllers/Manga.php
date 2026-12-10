@@ -256,6 +256,9 @@ class Manga extends BaseController
         //     so the downloader can derive the right Referer header.
         //   - only sourceUrl  → scrape flow (is_crawling=0), handled by
         //     crawlChapter which parses source_url to build the page list.
+        $pages = is_array($pages) ? $this->sanitizeImageUrls($pages) : [];
+        $sourceUrl = $this->sanitizeSourceUrl($sourceUrl);
+
         $hasPages = !empty($pages);
         $isCrawling = $hasPages ? 2 : 0;
 
@@ -283,7 +286,7 @@ class Manga extends BaseController
             $pageData = [];
             foreach ($pages as $k => $page) {
                 $pageData[] = [
-                    'slug'       => $k,
+                    'slug'       => (int) $k + 1,
                     'image'      => $page,
                     'external'   => 1,
                     'chapter_id' => $last_id,
@@ -632,6 +635,15 @@ class Manga extends BaseController
             $name = mb_substr($name, 0, 200);
         }
 
+        $images    = is_array($images) ? $this->sanitizeImageUrls($images) : [];
+        $sourceUrl = $this->sanitizeSourceUrl((string) $sourceUrl);
+
+        // created_at lands in a timestamp column; only accept a real datetime.
+        $parsed = \DateTime::createFromFormat('Y-m-d H:i:s', (string) $createdAt);
+        $createdAt = ($parsed && $parsed->format('Y-m-d H:i:s') === $createdAt)
+            ? $createdAt
+            : date('Y-m-d H:i:s');
+
         // Find manga by source link: try full URL first, then by last slug segment
         $manga = $this->db->table('manga')
             ->like('from_manga18fx', $fromLink)
@@ -699,7 +711,7 @@ class Manga extends BaseController
             foreach ($images as $k => $imgUrl) {
                 $batch[] = [
                     'chapter_id' => $chapterId,
-                    'slug'       => (string) ($k + 1),
+                    'slug'       => (int) $k + 1,
                     'image'      => $imgUrl,
                     'external'   => 1,
                     'created_at' => $now,
@@ -848,6 +860,57 @@ class Manga extends BaseController
     /**
      * Download cover image and create thumbnails
      */
+    /**
+     * Keep only usable image URLs from a caller-supplied page list.
+     *
+     * `page.image` is decoded client-side and concatenated into innerHTML
+     * inside <img src='...'>, and the crawler also fetches these URLs
+     * server-side, so anything that is not a plain http(s) URL is dropped.
+     * Returns a list re-indexed from 0 so page slugs stay sequential.
+     */
+    private function sanitizeImageUrls(array $raw): array
+    {
+        $clean = [];
+        foreach ($raw as $url) {
+            if (!is_string($url)) continue;
+            $url = trim($url);
+            if ($url === '' || strlen($url) > 1000) continue;
+            if (!preg_match('#^https?://#i', $url)) continue;
+            // FILTER_VALIDATE_URL still lets quotes and angle brackets through,
+            // which is exactly what breaks out of <img src='...'>.
+            if (preg_match('/[\"\'<>`\\\\\s\x00-\x1f\x7f]/', $url)) continue;
+            if (filter_var($url, FILTER_VALIDATE_URL) === false) continue;
+            $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+            if ($host === '' || $this->isPrivateHost($host)) continue;
+            $clean[] = $url;
+        }
+        return $clean;
+    }
+
+    /**
+     * Block the obvious loopback / link-local / RFC1918 targets so an
+     * unauthenticated caller cannot aim the crawler at this host.
+     */
+    private function isPrivateHost(string $host): bool
+    {
+        if (in_array($host, ['localhost', '127.0.0.1', '::1', '0.0.0.0'], true)) return true;
+        if (preg_match('/^(127\.|10\.|169\.254\.|192\.168\.)/', $host)) return true;
+        if (preg_match('/^172\.(1[6-9]|2[0-9]|3[01])\./', $host)) return true;
+        if (str_ends_with($host, '.localhost') || str_ends_with($host, '.internal')) return true;
+        return false;
+    }
+
+    /**
+     * A source URL is stored and later fetched by the crawler; same rules.
+     */
+    private function sanitizeSourceUrl(string $url): string
+    {
+        $url = trim($url);
+        if ($url === '') return '';
+        $ok = $this->sanitizeImageUrls([$url]);
+        return $ok === [] ? '' : mb_substr($ok[0], 0, 256);
+    }
+
     private function downloadCover(string $slug, string $coverUrl, string $referer = ''): void
     {
         if (!$referer) {
