@@ -320,7 +320,8 @@ class PageController extends BaseController
             return redirect()->back()->withInput()->with('error', implode('<br>', $this->validator->getErrors()));
         }
         $this->db->table('page')->where('id', $id)->update([
-            'slug'     => trim($this->request->getPost('slug')),
+            // basename(): the slug becomes part of the file name on disk.
+            'slug'     => basename(trim($this->request->getPost('slug'))),
             'image'    => trim($this->request->getPost('image')),
             'external' => (int) $this->request->getPost('external'),
         ]);
@@ -381,8 +382,13 @@ class PageController extends BaseController
         // referer — sending the CDN domain itself yields 403/placeholder.
         $referer = $this->resolveReferer($url, $chapter->source_url ?? '');
 
+        if (!is_safe_remote_url($url)) {
+            return $this->response->setJSON(['status' => 0, 'msg' => 'URL must be a public http(s) address']);
+        }
+
         // Download image with curl
         $ch = curl_init($url);
+        harden_curl($ch);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_FOLLOWLOCATION => true,
@@ -399,6 +405,10 @@ class PageController extends BaseController
 
         if (!$imageData || $httpCode !== 200) {
             return $this->response->setJSON(['status' => 0, 'msg' => 'Download failed: ' . ($error ?: "HTTP {$httpCode}")]);
+        }
+
+        if (!is_image_data($imageData)) {
+            return $this->response->setJSON(['status' => 0, 'msg' => 'Downloaded file is not an image']);
         }
 
         // Determine extension from content type or URL
@@ -419,7 +429,7 @@ class PageController extends BaseController
             mkdir($uploadDir, 0755, true);
         }
 
-        $filename = $page->slug . '.' . $ext;
+        $filename = basename((string) $page->slug) . '.' . $ext;
 
         // Optimize if needed (same logic as crawler)
         $finalFilename = $this->saveAndOptimize($imageData, $uploadDir, $filename);

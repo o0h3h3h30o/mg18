@@ -283,11 +283,16 @@ class MangaController extends BaseController
         $tried    = [];
         $details  = [];
 
+        if (!is_safe_remote_url($imageUrl)) {
+            return [null, 0, 'URL must be a public http(s) address', ''];
+        }
+
         foreach ($routes as $proxy) {
             $label   = $proxy === '' ? 'direct' : 'proxy ' . parse_url($proxy, PHP_URL_HOST);
             $tried[] = $label;
 
             $ch = curl_init($imageUrl);
+            harden_curl($ch);
             curl_setopt_array($ch, [
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_TIMEOUT        => 25,
@@ -436,7 +441,12 @@ class MangaController extends BaseController
         $referer = 'https://manga18fx.com/';
         $proxy = env('CURL_PROXY', '');
 
+        if (!is_safe_remote_url($url)) {
+            return $this->response->setJSON(['status' => 0, 'msg' => 'URL must be a public http(s) address']);
+        }
+
         $ch = curl_init($url);
+        harden_curl($ch);
         curl_setopt($ch, CURLOPT_HEADER, false);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
@@ -700,8 +710,13 @@ class MangaController extends BaseController
                 . ', post_max_size=' . ini_get('post_max_size') . ')';
         } elseif ($coverUrl) {
             $coverUrl = filter_var($coverUrl, FILTER_VALIDATE_URL);
+            if ($coverUrl && !is_safe_remote_url($coverUrl)) {
+                $coverError = 'cover URL must be a public http(s) address';
+                $coverUrl = false;
+            }
             if ($coverUrl) {
                 $ch = curl_init($coverUrl);
+                harden_curl($ch);
                 curl_setopt_array($ch, [
                     CURLOPT_RETURNTRANSFER => true,
                     CURLOPT_TIMEOUT        => 30,

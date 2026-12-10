@@ -926,7 +926,10 @@ class Manga extends BaseController
             $coverUrl
         );
 
+        if (!is_safe_remote_url($coverUrl)) return;
+
         $ch = curl_init($coverUrl);
+        harden_curl($ch);
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT        => 30,

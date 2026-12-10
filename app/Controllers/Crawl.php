@@ -18,6 +18,19 @@ class Crawl extends \CodeIgniter\Controller
     protected $db;
     protected string $savePath;
 
+    public function initController(
+        \CodeIgniter\HTTP\RequestInterface $request,
+        \CodeIgniter\HTTP\ResponseInterface $response,
+        \Psr\Log\LoggerInterface $logger
+    ) {
+        parent::initController($request, $response, $logger);
+
+        // Progress output echoes crawled titles and URLs verbatim; serving it as
+        // plain text keeps any markup in them from running in the browser.
+        $response->setContentType('text/plain', 'UTF-8');
+        $response->setHeader('X-Content-Type-Options', 'nosniff');
+    }
+
     public function __construct()
     {
         $this->db = \Config\Database::connect();
@@ -193,7 +206,7 @@ class Crawl extends \CodeIgniter\Controller
             foreach ($pages as $page) {
                 $imageUrl = $page->image;
                 $ext = $this->getImageExtension($imageUrl);
-                $pageName = str_pad($page->slug, 3, '0', STR_PAD_LEFT) . '.' . $ext;
+                $pageName = str_pad(basename((string) $page->slug), 3, '0', STR_PAD_LEFT) . '.' . $ext;
 
                 $referer = $this->resolveImageReferer($imageUrl, $item->source_url ?? '');
 
@@ -265,7 +278,7 @@ class Crawl extends \CodeIgniter\Controller
             foreach ($pages as $page) {
                 $imageUrl = $page->image;
                 $ext = $this->getImageExtension($imageUrl);
-                $pageName = str_pad($page->slug, 3, '0', STR_PAD_LEFT) . '.' . $ext;
+                $pageName = str_pad(basename((string) $page->slug), 3, '0', STR_PAD_LEFT) . '.' . $ext;
 
                 $referer = $this->resolveImageReferer($imageUrl, $item->source_url ?? '');
                 $rawdata = $this->fetchImageData($imageUrl, $referer);
@@ -319,20 +332,15 @@ class Crawl extends \CodeIgniter\Controller
         ini_set('memory_limit', '-1');
         ini_set('max_execution_time', '0');
 
-        // DEBUG: surface all errors/warnings for this handler only
-        ini_set('display_errors', '1');
-        ini_set('display_startup_errors', '1');
-        error_reporting(E_ALL);
-
         $sourceUrl = trim($this->request->getGet('url') ?? '');
 
         // Auto-dispatch to manhwaread handler when URL belongs there
-        if ($sourceUrl && str_contains($sourceUrl, 'manhwaread.com')) {
+        if ($sourceUrl && $this->urlHostIs($sourceUrl, 'manhwaread.com')) {
             $this->manhwaread();
             return;
         }
 
-        if (!$sourceUrl || !str_contains($sourceUrl, 'mangadistrict.com')) {
+        if (!$sourceUrl || !$this->urlHostIs($sourceUrl, 'mangadistrict.com')) {
             echo "Usage: /crawl/mangadistrict?url=<mangadistrict.com|manhwaread.com URL>\n";
             return;
         }
@@ -488,11 +496,9 @@ class Crawl extends \CodeIgniter\Controller
         echo "Next: Run /crawl/crawlChapter to download images.\n";
 
         } catch (\Throwable $e) {
-            // DEBUG: dump full error to the page instead of a generic 500
-            echo "\n=== EXCEPTION ===\n";
-            echo get_class($e) . ": " . $e->getMessage() . "\n";
-            echo "At: " . $e->getFile() . ":" . $e->getLine() . "\n\n";
-            echo "Trace:\n" . $e->getTraceAsString() . "\n";
+            // Details go to the log, not the response: they expose server paths.
+            log_message('error', 'mangadistrict crawl failed: {exception}', ['exception' => $e]);
+            echo "\n=== FAILED: " . get_class($e) . " (details in the application log) ===\n";
         }
     }
 
@@ -743,7 +749,7 @@ class Crawl extends \CodeIgniter\Controller
         ini_set('max_execution_time', '0');
 
         $sourceUrl = trim($this->request->getGet('url') ?? '');
-        if (!$sourceUrl || !str_contains($sourceUrl, 'manhwaread.com')) {
+        if (!$sourceUrl || !$this->urlHostIs($sourceUrl, 'manhwaread.com')) {
             echo "Usage: /crawl/manhwaread?url=https://manhwaread.com/manhwa/xxx/\n";
             return;
         }
@@ -1218,12 +1224,18 @@ class Crawl extends \CodeIgniter\Controller
      */
     private function fetchPost(string $url, array $data, string $referer = ''): string
     {
+        if (!is_safe_remote_url($url)) {
+            echo "Blocked non-public URL: {$url}\n";
+            return '';
+        }
+
         $proxy = $this->getRandomProxy();
         $agents = [
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         ];
 
         $ch = curl_init($url);
+        harden_curl($ch);
         if ($proxy) {
             curl_setopt($ch, CURLOPT_PROXY, $proxy);
         }
@@ -1916,6 +1928,11 @@ class Crawl extends \CodeIgniter\Controller
      */
     private function fetchUrl(string $url, string $referer = ''): string
     {
+        if (!is_safe_remote_url($url)) {
+            echo "Blocked non-public URL: {$url}\n";
+            return '';
+        }
+
         $agents = [
             'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
             'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -1925,6 +1942,7 @@ class Crawl extends \CodeIgniter\Controller
         $proxy = $this->getRandomProxy();
 
         $ch = curl_init($url);
+        harden_curl($ch);
         if ($proxy) {
             curl_setopt($ch, CURLOPT_PROXY, $proxy);
         }
@@ -2190,8 +2208,13 @@ class Crawl extends \CodeIgniter\Controller
         // Normalize URL so mixed raw/encoded paths (e.g. Korean chars + %20 + !)
         // become a valid HTTP request line.
         $url = $this->normalizeImageUrl($url);
+        if (!is_safe_remote_url($url)) {
+            echo "    Blocked non-public image URL: {$url}\n";
+            return '';
+        }
 
         $ch = curl_init($url);
+        harden_curl($ch);
         if ($proxy) {
             curl_setopt($ch, CURLOPT_PROXY, $proxy);
         }
@@ -2207,7 +2230,18 @@ class Crawl extends \CodeIgniter\Controller
         $data = curl_exec($ch);
         curl_close($ch);
 
-        return $data ?: '';
+        if (!$data) {
+            return '';
+        }
+
+        // Never store a body that is not an image (HTML error page, or any
+        // file a hostile source tries to plant under an image name).
+        if (!is_image_data($data)) {
+            echo "    Rejected non-image response from: {$url}\n";
+            return '';
+        }
+
+        return $data;
     }
 
     // =========================================================================
@@ -2262,8 +2296,7 @@ class Crawl extends \CodeIgniter\Controller
         } catch (\Throwable $e) {
             echo "  Cover resize error: {$e->getMessage()}\n";
             if ($debug) {
-                echo "  [DEBUG] " . get_class($e) . " @ {$e->getFile()}:{$e->getLine()}\n";
-                echo "  [DEBUG] Trace:\n{$e->getTraceAsString()}\n";
+                log_message('error', 'Cover resize failed: {exception}', ['exception' => $e]);
             }
         }
 
@@ -2310,6 +2343,16 @@ class Crawl extends \CodeIgniter\Controller
             return 'jpg';
         }
         return $ext;
+    }
+
+    /**
+     * True when the URL's host is $domain or one of its subdomains. A substring
+     * test is not enough: https://evil.example/mangadistrict.com/ contains it.
+     */
+    private function urlHostIs(string $url, string $domain): bool
+    {
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        return $host === $domain || str_ends_with($host, '.' . $domain);
     }
 
     private function slugify(string $text, string $divider = '-'): string

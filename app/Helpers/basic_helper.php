@@ -346,3 +346,98 @@ if (!function_exists('build_cover_images')) {
         return ['width' => $w, 'height' => $h, 'handler' => $handler];
     }
 }
+
+if (!function_exists('is_public_ip')) {
+    /**
+     * True for a routable public address; false for loopback, private,
+     * link-local (cloud metadata) and other reserved ranges.
+     */
+    function is_public_ip(string $ip): bool
+    {
+        return filter_var(
+            $ip,
+            FILTER_VALIDATE_IP,
+            FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
+        ) !== false;
+    }
+}
+
+if (!function_exists('is_safe_remote_url')) {
+    /**
+     * Accept only http(s) URLs whose host resolves exclusively to public
+     * addresses, so remote fetches cannot reach local files or the server's
+     * internal network.
+     */
+    function is_safe_remote_url(string $url): bool
+    {
+        $parts = parse_url($url);
+        if (!$parts || empty($parts['host'])) {
+            return false;
+        }
+        if (!in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)) {
+            return false;
+        }
+
+        $host = trim($parts['host'], '[]');
+        if (filter_var($host, FILTER_VALIDATE_IP)) {
+            return is_public_ip($host);
+        }
+
+        $ips = gethostbynamel($host) ?: [];
+        foreach (@dns_get_record($host, DNS_AAAA) ?: [] as $rec) {
+            if (!empty($rec['ipv6'])) {
+                $ips[] = $rec['ipv6'];
+            }
+        }
+        if (empty($ips)) {
+            return false;
+        }
+        foreach ($ips as $ip) {
+            if (!is_public_ip($ip)) {
+                return false;
+            }
+        }
+        return true;
+    }
+}
+
+if (!function_exists('harden_curl')) {
+    /**
+     * Restrict a curl handle to http(s), including across redirects, and on
+     * PHP 8.4+ refuse to connect to any non-public address (this also covers
+     * redirect targets and DNS rebinding). When a proxy is set, the connection
+     * goes to the proxy, which is the address checked.
+     */
+    function harden_curl($ch): void
+    {
+        if (defined('CURLOPT_PROTOCOLS_STR')) {
+            curl_setopt($ch, CURLOPT_PROTOCOLS_STR, 'http,https');
+            curl_setopt($ch, CURLOPT_REDIR_PROTOCOLS_STR, 'http,https');
+        } else {
+            curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+            curl_setopt($ch, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+        }
+        curl_setopt($ch, CURLOPT_MAXREDIRS, 5);
+
+        if (defined('CURLOPT_PREREQFUNCTION')) {
+            curl_setopt($ch, CURLOPT_PREREQFUNCTION, static function ($handle, string $primaryIp) {
+                return is_public_ip($primaryIp) ? CURL_PREREQFUNC_OK : CURL_PREREQFUNC_ABORT;
+            });
+        }
+    }
+}
+
+if (!function_exists('is_image_data')) {
+    /**
+     * True when the bytes decode as a raster image, so arbitrary downloaded
+     * content is never stored under an image name.
+     */
+    function is_image_data(string $data): bool
+    {
+        if ($data === '') {
+            return false;
+        }
+        $info = @getimagesizefromstring($data);
+        return $info !== false && !empty($info[0]) && !empty($info[1]);
+    }
+}

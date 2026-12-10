@@ -467,7 +467,10 @@ class ChapterController extends BaseController
             }
         }
 
+        if (!is_safe_remote_url($url)) return '';
+
         $ch = curl_init($url);
+        harden_curl($ch);
         if ($proxy) curl_setopt($ch, CURLOPT_PROXY, $proxy);
         curl_setopt($ch, CURLOPT_HEADER, false);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
