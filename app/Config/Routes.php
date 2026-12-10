@@ -85,11 +85,11 @@ $routes->get('sitemap-category.xml', 'Sitemap::category');
 $routes->get('sitemap-chapter-(:num).xml', 'Sitemap::chapter/$1');
 
 // Crawl
-$routes->get('crawl', 'Crawl::index');
-$routes->get('crawlChapter', 'Crawl::crawlChapter');
-$routes->get('crawlChapter2', 'Crawl::crawlChapter2');
-$routes->get('mangadistrict', 'Crawl::mangadistrict');
-$routes->get('manhwaread', 'Crawl::manhwaread');
+$routes->get('crawl', 'Crawl::index', ['filter' => 'admin']);
+$routes->get('crawlChapter', 'Crawl::crawlChapter', ['filter' => 'admin']);
+$routes->get('crawlChapter2', 'Crawl::crawlChapter2', ['filter' => 'admin']);
+$routes->get('mangadistrict', 'Crawl::mangadistrict', ['filter' => 'admin']);
+$routes->get('manhwaread', 'Crawl::manhwaread', ['filter' => 'admin']);
 
 // CLI crawl routes
 $routes->cli('crawl/index', 'Crawl::index');
