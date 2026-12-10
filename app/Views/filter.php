@@ -57,23 +57,23 @@
                   <div class="col-md-3 col-sm-4 col-xs-6">
                     <div class="story_item">
                       <div class="story_images">
-                        <a href="<?=base_url()?>manhwa/<?=$value->slug?>" title="<?=$value->name?>"><img src="<?=$cdnUrl?>/manga/<?=$value->slug?>/cover/cover_thumb_2.webp" alt="" class="img-responsive"></a>                        
+                        <a href="<?=base_url()?>manhwa/<?= esc($value->slug) ?>" title="<?= esc($value->name) ?>"><img src="<?=$cdnUrl?>/manga/<?= esc($value->slug) ?>/cover/cover_thumb_2.webp" alt="" class="img-responsive"></a>                        
                       </div>
                       <div class="mg_info">
                         <div class="mg_name">
-                          <a href="<?=base_url()?>manhwa/<?=$value->slug?>"><?=$value->name?></a>
+                          <a href="<?=base_url()?>manhwa/<?= esc($value->slug) ?>"><?= esc($value->name) ?></a>
                         </div>
                         <div class="mg_chapter">
                           <?php if($value->time_chap_1 != 0){?>
                           <div class="item">
-                            <div class="chapter_count"><a href="/manhwa/<?=$value->slug?>/<?=$value->chap_1_slug?>">Chapter <?=$value->chapter_1?></a></div>                            
+                            <div class="chapter_count"><a href="/manhwa/<?= esc($value->slug) ?>/<?= esc($value->chap_1_slug) ?>">Chapter <?= esc($value->chapter_1) ?></a></div>                            
                             <div class="chapter_time"><span><?php echo time_elapsed_string_2($value->time_chap_1); ?></span></div>
                           </div>
                            
                         <?php }?>
                         <?php if($value->time_chap_2 != 0){?>
                             <div class="item">
-                            <div class="chapter_count"><a href="/manhwa/<?=$value->slug?>/<?=$value->chap_2_slug?>">Chapter <?=$value->chapter_2?></a></div>                            
+                            <div class="chapter_count"><a href="/manhwa/<?= esc($value->slug) ?>/<?= esc($value->chap_2_slug) ?>">Chapter <?= esc($value->chapter_2) ?></a></div>                            
                             <div class="chapter_time"><span><?php echo time_elapsed_string_2($value->time_chap_2); ?></span></div>
                           </div>
                         <?php }?> 
@@ -115,7 +115,7 @@
               <div class="grid_cate">
                 <ul>
                 <?php foreach ($categories as $key => $value) { ?>
-                 <li><a href="<?=base_url().'manga-list/'.$value->slug?>"><?=$value->name?></a></li>
+                 <li><a href="<?= esc(base_url().'manga-list/'.$value->slug) ?>"><?= esc($value->name) ?></a></li>
                 <?php } ?>
                 </ul>
               </div>

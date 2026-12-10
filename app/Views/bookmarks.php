@@ -28,20 +28,20 @@
               <?php if(count($bookmarks) > 0): ?>
               <div class="up-list">
                 <?php foreach ($bookmarks as $value): ?>
-                <div class="up-item" data-manga="<?= $value->manga_id ?>">
-                  <a href="/manhwa/<?= $value->slug ?>" class="up-item-cover">
-                    <img src="<?=$cdnUrl?>/manga/<?= $value->slug ?>/cover/cover_thumb.jpg" alt="">
+                <div class="up-item" data-manga="<?= esc($value->manga_id) ?>">
+                  <a href="/manhwa/<?= esc($value->slug) ?>" class="up-item-cover">
+                    <img src="<?=$cdnUrl?>/manga/<?= esc($value->slug) ?>/cover/cover_thumb.jpg" alt="">
                   </a>
                   <div class="up-item-info">
-                    <a href="/manhwa/<?= $value->slug ?>" class="up-item-name"><?= esc($value->name) ?></a>
+                    <a href="/manhwa/<?= esc($value->slug) ?>" class="up-item-name"><?= esc($value->name) ?></a>
                     <div class="up-item-meta">
-                      <span class="up-meta-tag"><i class="ti-time"></i> <?= time_elapsed_string($value->created_at) ?></span>
+                      <span class="up-meta-tag"><i class="ti-time"></i> <?= esc(time_elapsed_string($value->created_at)) ?></span>
                       <?php if(!empty($value->chapter_1)): ?>
-                      <a href="/manhwa/<?= $value->slug . '/' . $value->chap_1_slug ?>" class="up-meta-chap">Ch. <?= $value->chapter_1 ?></a>
+                      <a href="/manhwa/<?= esc($value->slug . '/' . $value->chap_1_slug) ?>" class="up-meta-chap">Ch. <?= esc($value->chapter_1) ?></a>
                       <?php endif; ?>
                     </div>
                   </div>
-                  <button class="up-item-del btn-delete-bookmark" data-id="<?= $value->manga_id ?>" title="Remove">
+                  <button class="up-item-del btn-delete-bookmark" data-id="<?= esc($value->manga_id) ?>" title="Remove">
                     <i class="ti-trash"></i>
                   </button>
                 </div>

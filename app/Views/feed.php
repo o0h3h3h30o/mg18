@@ -14,13 +14,13 @@ Sincerely thank you !!]]></subtitle>
             <author>
                 <name></name>
             </author>
-            <title type="text"><![CDATA[<?=$value->manga_name?> #<?=$value->chapter_1?>]]></title>
-            <link rel="alternate" type="text/html" href="https://manga18.club/manhwa/<?=$value->manga_slug?>/<?=$value->chap_1_slug?>"></link>
-            <id><?=base_url();?>manhwa/<?=$value->manga_slug?>/<?=$value->chap_1_slug?></id>
-            <summary type="html"><![CDATA[<?=$value->manga_name.' - Chapter '.$value->chapter_1?>]]></summary>
+            <title type="text"><?= esc($value->manga_name) ?> #<?= esc($value->chapter_1) ?></title>
+            <link rel="alternate" type="text/html" href="https://manga18.club/manhwa/<?= esc($value->manga_slug) ?>/<?= esc($value->chap_1_slug) ?>"></link>
+            <id><?= base_url() ?>manhwa/<?= esc($value->manga_slug) ?>/<?= esc($value->chap_1_slug) ?></id>
+            <summary type="html"><?= esc($value->manga_name . ' - Chapter ' . $value->chapter_1) ?></summary>
             <content type="html"><![CDATA[]]></content>
             
-            <updated><?=$value->publishtime?></updated>
+            <updated><?= esc($value->publishtime) ?></updated>
         </entry>
     	<?php } ?>
 </feed>

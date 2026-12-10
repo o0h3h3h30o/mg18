@@ -546,6 +546,12 @@ class Manga extends BaseController
             $sourceUrl = $ch['source_url'] ?? '';
 
             if (!$chNumber) continue;
+            // Hardening: same rule as apiInsertChapter - numeric only, no markup.
+            if (!is_numeric($chNumber)) continue;
+            $chNumber = (float) $chNumber == (int) $chNumber
+                ? (string) (int) $chNumber
+                : rtrim(rtrim(number_format((float) $chNumber, 4, '.', ''), '0'), '.');
+            $chName = trim(strip_tags((string) $chName));
             if (!$chName) {
                 $chName = 'Chapter ' . $chNumber;
             }
@@ -561,7 +567,7 @@ class Manga extends BaseController
                 'manga_id'    => $mangaId,
                 'number'      => $chNumber,
                 'name'        => $chName,
-                'slug'        => 'chapter-' . $chNumber,
+                'slug'        => 'chapter-' . str_replace('.', '-', $chNumber),
                 'source_url'  => $sourceUrl,
                 'is_show'     => 0,
                 'is_crawling' => 0,
@@ -609,6 +615,21 @@ class Manga extends BaseController
 
         if (!$fromLink || $number === null) {
             return $this->response->setJSON(['status' => 0, 'msg' => 'Missing link or number']);
+        }
+
+        // Hardening: chapter number must be numeric, otherwise it ends up verbatim
+        // in `number`, `name` and `slug` and is rendered back into pages.
+        if (!is_numeric($number)) {
+            return $this->response->setJSON(['status' => 0, 'msg' => 'number must be numeric']);
+        }
+        $number = (float) $number == (int) $number
+            ? (string) (int) $number
+            : rtrim(rtrim(number_format((float) $number, 4, '.', ''), '0'), '.');
+
+        // Never let markup through a caller-supplied chapter title.
+        $name = trim(strip_tags((string) $name));
+        if (mb_strlen($name) > 200) {
+            $name = mb_substr($name, 0, 200);
         }
 
         // Find manga by source link: try full URL first, then by last slug segment
@@ -660,7 +681,7 @@ class Manga extends BaseController
             'manga_id'    => $mangaId,
             'number'      => $number,
             'name'        => $name,
-            'slug'        => 'chapter-' . $number,
+            'slug'        => 'chapter-' . str_replace('.', '-', $number),
             'source_url'  => $sourceUrl,
             'is_show'     => 0,
             'is_crawling' => 2,

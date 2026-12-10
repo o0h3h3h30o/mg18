@@ -15,14 +15,14 @@
               <div class="story_item">
 
                 <div class="story_images">
-                  <a href="<?=base_url().'manhwa/'.$value->slug?>" title="<?=$value->name?>">
+                  <a href="<?= esc(base_url().'manhwa/'.$value->slug) ?>" title="<?= esc($value->name) ?>">
 
-                    <img src="<?=$cdnUrl?>/manga/<?=$value->slug?>/cover/cover_thumb_2.webp" alt="" class="img-responsive">
+                    <img src="<?=$cdnUrl?>/manga/<?= esc($value->slug) ?>/cover/cover_thumb_2.webp" alt="" class="img-responsive">
                   </a>
                 </div>
                 <div class="story_info">
                   <div class="story_name">
-                    <a href="<?=base_url().'manhwa/'.$value->slug?>"><?=$value->name?></a>
+                    <a href="<?= esc(base_url().'manhwa/'.$value->slug) ?>"><?= esc($value->name) ?></a>
                   </div>
                   <div class="story_other">
                     <!-- <div class="story_chapter"><a href="#">Chapter <span>114</span></a></div> -->
@@ -56,17 +56,17 @@
                       <div class="mg-item_hoz">
                         <div class="story_item">
                           <div class="story_images">
-                            <a href="<?=base_url().'manhwa/'.$value->slug?>" title="<?=$value->name?>"><img src="<?=$cdnUrl?>/manga/<?=$value->slug?>/cover/cover_thumb_2.webp" alt="" class="img-responsive"></a>
+                            <a href="<?= esc(base_url().'manhwa/'.$value->slug) ?>" title="<?= esc($value->name) ?>"><img src="<?=$cdnUrl?>/manga/<?= esc($value->slug) ?>/cover/cover_thumb_2.webp" alt="" class="img-responsive"></a>
                            
                           </div>
                           <div class="mg_info">
                             <div class="mg_name">
-                              <a href="<?=base_url().'manhwa/'.$value->slug?>"><?=$value->name?></a>
+                              <a href="<?= esc(base_url().'manhwa/'.$value->slug) ?>"><?= esc($value->name) ?></a>
                             </div>
                             <div class="mg_chapter">
                               <div class="item">
-                                <div class="chapter_count"><a href="<?=base_url().'manhwa/'.$value->slug.'/'.$value->last_chapter->chapter_slug?>">Chapter <?=$value->last_chapter->chapter_number?></a></div>
-                                <div class="chapter_time"><span><?=time_elapsed_string($value->last_chapter->chapter_created_at)?></span></div>
+                                <div class="chapter_count"><a href="<?= esc(base_url().'manhwa/'.$value->slug.'/'.$value->last_chapter->chapter_slug) ?>">Chapter <?= esc($value->last_chapter->chapter_number) ?></a></div>
+                                <div class="chapter_time"><span><?= esc(time_elapsed_string($value->last_chapter->chapter_created_at)) ?></span></div>
                               </div>
                             </div>
                           </div>
@@ -104,15 +104,15 @@
                             <p class="mg_ranking-no"># <span><?=$key+1?></span></p>
                             <div class="story_item">
                               <div class="story_images">
-                                <a href="#" title=""><img src="<?=$cdnUrl?>/manga/<?=$value->slug?>/cover/cover_thumb_2.webp" alt="" class="img-responsive"></a>
+                                <a href="#" title=""><img src="<?=$cdnUrl?>/manga/<?= esc($value->slug) ?>/cover/cover_thumb_2.webp" alt="" class="img-responsive"></a>
                               </div>
                               <div class="mg_info">
                                 <div class="mg_name" style="text-transform: uppercase;">
-                                  <a href="<?=base_url()?>manhwa/<?=$value->slug?>"><?=$value->name?></a>
+                                  <a href="<?=base_url()?>manhwa/<?= esc($value->slug) ?>"><?= esc($value->name) ?></a>
                                 </div>
                                 <div class="mg_chapter">
                                   <div class="item">                                    
-                                    <div class="chapter_view"><span class="lnr lnr-eye"></span> <span><?=number_format($value->total)?></span></div>
+                                    <div class="chapter_view"><span class="lnr lnr-eye"></span> <span><?= esc(number_format($value->total)) ?></span></div>
                                   </div>
                                 </div>
                               </div>
@@ -132,15 +132,15 @@
                             <p class="mg_ranking-no"># <span><?=$key+1?></span></p>
                             <div class="story_item">
                               <div class="story_images">
-                                <a href="#" title=""><img src="<?=$cdnUrl?>/manga/<?=$value->slug?>/cover/cover_thumb.jpg" alt="" class="img-responsive"></a>
+                                <a href="#" title=""><img src="<?=$cdnUrl?>/manga/<?= esc($value->slug) ?>/cover/cover_thumb.jpg" alt="" class="img-responsive"></a>
                               </div>
                               <div class="mg_info">
                                 <div class="mg_name" style="text-transform: capitalize;">
-                                  <a href="<?=base_url()?>manhwa/<?=$value->slug?>"><?=strtolower($value->name)?></a>
+                                  <a href="<?=base_url()?>manhwa/<?= esc($value->slug) ?>"><?= esc(strtolower($value->name)) ?></a>
                                 </div>
                                 <div class="mg_chapter">
                                   <div class="item">
-                                    <div class="chapter_view"><span class="lnr lnr-eye"></span> <span><?=number_format($value->view)?></span></div>
+                                    <div class="chapter_view"><span class="lnr lnr-eye"></span> <span><?= esc(number_format($value->view)) ?></span></div>
                                   </div>
                                 </div>
                               </div>
@@ -159,16 +159,16 @@
                             <p class="mg_ranking-no" ># <span><?=$key+1?></span></p>
                             <div class="story_item">
                               <div class="story_images">
-                                <a href="#" title=""><img src="<?=$cdnUrl?>/manga/<?=$value->slug?>/cover/cover_thumb.jpg" alt="" class="img-responsive"></a>                                
+                                <a href="#" title=""><img src="<?=$cdnUrl?>/manga/<?= esc($value->slug) ?>/cover/cover_thumb.jpg" alt="" class="img-responsive"></a>                                
                               </div>
                               <div class="mg_info">
                                 <div class="mg_name" style="text-transform: uppercase;">
-                                  <a href="<?=base_url()?>manhwa/<?=$value->slug?>"><?=$value->name?></a>
+                                  <a href="<?=base_url()?>manhwa/<?= esc($value->slug) ?>"><?= esc($value->name) ?></a>
                                 </div>
                                 <div class="mg_chapter">
                                   <div class="item">
                                     <!-- <div class="chapter_count"><a href="#"></a></div> -->
-                                    <div class="chapter_view"><span class="lnr lnr-eye"></span> <span><?=number_format($value->view)?></span></div>
+                                    <div class="chapter_view"><span class="lnr lnr-eye"></span> <span><?= esc(number_format($value->view)) ?></span></div>
                                   </div>
                                 </div>
                               </div>
@@ -225,16 +225,16 @@
                     ">New</span>
                 <?php } ?>
                       <div class="story_images">
-                        <a href="/manhwa/<?=$value->manga_slug?>" title=""><img src="<?=$cdnUrl?>/manga/<?=$value->manga_slug?>/cover/cover_thumb_2.webp" alt="" class="img-responsive"></a>
+                        <a href="/manhwa/<?= esc($value->manga_slug) ?>" title=""><img src="<?=$cdnUrl?>/manga/<?= esc($value->manga_slug) ?>/cover/cover_thumb_2.webp" alt="" class="img-responsive"></a>
                       </div>
                       <div class="mg_info">
                         <div class="mg_name">
-                          <a style="text-transform: uppercase;" href="/manhwa/<?=$value->manga_slug?>"><?=$value->manga_name?></a>
+                          <a style="text-transform: uppercase;" href="/manhwa/<?= esc($value->manga_slug) ?>"><?= esc($value->manga_name) ?></a>
                         </div>
                         <div class="mg_chapter">                        
                         <?php if($value->time_chap_1 != 0){?>
                           <div class="item">
-                            <div class="chapter_count"><a href="/manhwa/<?=$value->manga_slug?>/<?=$value->chap_1_slug?>">Chapter <?=$value->chapter_1?></a></div>                            
+                            <div class="chapter_count"><a href="/manhwa/<?= esc($value->manga_slug) ?>/<?= esc($value->chap_1_slug) ?>">Chapter <?= esc($value->chapter_1) ?></a></div>                            
                             <span class="post-on">
                             <span class="c-new-tag">
                             <img src="/new.gif" >
@@ -245,7 +245,7 @@
                         <?php }?>
                         <?php if($value->time_chap_2 != 0){?>
                             <div class="item">
-                            <div class="chapter_count"><a href="/manhwa/<?=$value->manga_slug?>/<?=$value->chap_2_slug?>">Chapter <?=$value->chapter_2?></a></div>                            
+                            <div class="chapter_count"><a href="/manhwa/<?= esc($value->manga_slug) ?>/<?= esc($value->chap_2_slug) ?>">Chapter <?= esc($value->chapter_2) ?></a></div>                            
                             <div class="chapter_time"><span><?php echo time_elapsed_string_2($value->time_chap_2); ?></span></div>
                           </div>
                         <?php }?> 
