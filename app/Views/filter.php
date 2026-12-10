@@ -8,7 +8,7 @@
             <?php if(isset($category)){ ?>         
             <li class="active"><?=$category->name?></li>
             <?php } else {  ?>
-            <li class="active"><?=$heading_title?></li>
+            <li class="active"><?=esc($heading_title)?></li>
             <?php } ?>
           </ol>
         </div>
@@ -34,7 +34,7 @@
                 <?php if(isset($category)){ ?>         
                 <h5><span><?=$category->name?></span></h5>
                 <?php } else {  ?>
-                <h5><span><?=$heading_title?></span></h5>
+                <h5><span><?=esc($heading_title)?></span></h5>
                 <?php } ?>                  
                 <div class="mg_desc">
                   <p><?=$total?> RESULTS</p>

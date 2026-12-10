@@ -7,10 +7,10 @@
 
       <meta name="language" content="en-us">
       <meta name="<?= csrf_token() ?>" content="<?= csrf_hash() ?>">
-      <title><?=$heading_title?></title>
+      <title><?=esc($heading_title)?></title>
       <link rel="icon" type="image/png" href="/fav.png?v=1" sizes="128x128">
       <!-- <meta name="referrer" content="no-referrer-when-downgrade" /> -->
-      <meta name="title" content="<?=$heading_title?>">
+      <meta name="title" content="<?=esc($heading_title)?>">
       <meta name="description" content="<?=$seo_description?>">
       <meta name="keywords" content="<?=$seo_keyword?>">
      <?php
@@ -21,7 +21,7 @@
       <link rel="canonical" href="<?= $canonical ?>" />
       <meta property="og:type" content="website">
       <meta property="og:url" content="<?=base_url();?>">
-      <meta property="og:title" content="<?=$heading_title?>">
+      <meta property="og:title" content="<?=esc($heading_title)?>">
       <meta property="og:description" content="<?=$seo_description?>">
       <?php if(isset($seo_image)){ ?>
       <meta property="og:image" content="<?=$seo_image?>">
@@ -30,7 +30,7 @@
       <meta name="twitter:site" content="Manga18">
       <meta property="twitter:card" content="summary_large_image">
       <meta property="twitter:url" content="https://manga18.club/">
-      <meta property="twitter:title" content="<?=$heading_title?>">
+      <meta property="twitter:title" content="<?=esc($heading_title)?>">
       <meta property="twitter:description" content="<?=$seo_description?>">
       <?php if(isset($seo_image)){ ?>
       <meta property="twitter:image" content="<?=$seo_image?>">
