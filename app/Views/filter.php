@@ -6,7 +6,7 @@
           <ol class="breadcrumb">
             <li><a href="/">Home</a></li>
             <?php if(isset($category)){ ?>         
-            <li class="active"><?=$category->name?></li>
+            <li class="active"><?=esc($category->name)?></li>
             <?php } else {  ?>
             <li class="active"><?=esc($heading_title)?></li>
             <?php } ?>
@@ -32,7 +32,7 @@
             <div class="grid_content">
               <div class="grid_head">
                 <?php if(isset($category)){ ?>         
-                <h5><span><?=$category->name?></span></h5>
+                <h5><span><?=esc($category->name)?></span></h5>
                 <?php } else {  ?>
                 <h5><span><?=esc($heading_title)?></span></h5>
                 <?php } ?>                  

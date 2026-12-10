@@ -11,29 +11,29 @@
       <link rel="icon" type="image/png" href="/fav.png?v=1" sizes="128x128">
       <!-- <meta name="referrer" content="no-referrer-when-downgrade" /> -->
       <meta name="title" content="<?=esc($heading_title)?>">
-      <meta name="description" content="<?=$seo_description?>">
-      <meta name="keywords" content="<?=$seo_keyword?>">
+      <meta name="description" content="<?=esc($seo_description)?>">
+      <meta name="keywords" content="<?=esc($seo_keyword)?>">
      <?php
         // Lấy URL hiện tại không có query string
         $canonical = current_url();
         $canonical = strtok($canonical, '?'); // Xoá query string nếu có
     ?>
-      <link rel="canonical" href="<?= $canonical ?>" />
+      <link rel="canonical" href="<?= esc($canonical) ?>" />
       <meta property="og:type" content="website">
       <meta property="og:url" content="<?=base_url();?>">
       <meta property="og:title" content="<?=esc($heading_title)?>">
-      <meta property="og:description" content="<?=$seo_description?>">
+      <meta property="og:description" content="<?=esc($seo_description)?>">
       <?php if(isset($seo_image)){ ?>
-      <meta property="og:image" content="<?=$seo_image?>">
+      <meta property="og:image" content="<?=esc($seo_image)?>">
       <?php } ?>
    
       <meta name="twitter:site" content="Manga18">
       <meta property="twitter:card" content="summary_large_image">
       <meta property="twitter:url" content="https://manga18.club/">
       <meta property="twitter:title" content="<?=esc($heading_title)?>">
-      <meta property="twitter:description" content="<?=$seo_description?>">
+      <meta property="twitter:description" content="<?=esc($seo_description)?>">
       <?php if(isset($seo_image)){ ?>
-      <meta property="twitter:image" content="<?=$seo_image?>">
+      <meta property="twitter:image" content="<?=esc($seo_image)?>">
       <?php } else { ?>
       <meta property="twitter:image" content="https://manga18.club/manga18.png">
       <?php } ?>
@@ -385,7 +385,7 @@ window.document.querySelectorAll||(document.querySelectorAll=document.body.query
                         </li>
                         <li class="user-nav">
                            <div class="user_login">
-                              <div class="user_name"><i class="lnr lnr-user"></i> <?= $user_info->username ?? 'User' ?></div>
+                              <div class="user_name"><i class="lnr lnr-user"></i> <?= esc($user_info->username ?? 'User') ?></div>
                            </div>
                            <div class="header_list header_loginBox">
                               <ul>
@@ -431,7 +431,7 @@ window.document.querySelectorAll||(document.querySelectorAll=document.body.query
                         <ul>
                           <?php foreach ($categories as $key => $value) { ?>
                            <li>
-                              <a href="<?=base_url()?>manga-list/<?=$value->slug?>" title="Action Manga"><i class="icofont-caret-right"></i> <?=$value->name?></a>
+                              <a href="<?=base_url()?>manga-list/<?=esc($value->slug)?>" title="Action Manga"><i class="icofont-caret-right"></i> <?=esc($value->name)?></a>
                            </li>
                          <?php } ?>
                         </ul>
@@ -507,7 +507,7 @@ window.document.querySelectorAll||(document.querySelectorAll=document.body.query
                   <ul>
                      <?php foreach ($categories as $key => $value) { ?>
                        <li>
-                          <a href="<?=base_url()?>manga-list/<?=$value->slug?>" title="Action Manga"><i class="icofont-caret-right"></i> <?=$value->name;?> <i class="fa fa-angle-right" aria-hidden="true"></i></a>
+                          <a href="<?=base_url()?>manga-list/<?=esc($value->slug)?>" title="Action Manga"><i class="icofont-caret-right"></i> <?=esc($value->name)?> <i class="fa fa-angle-right" aria-hidden="true"></i></a>
                        </li>
                      <?php } ?>
                   </ul>
@@ -524,7 +524,7 @@ window.document.querySelectorAll||(document.querySelectorAll=document.body.query
                <!-- Logged in (hidden by default, shown by CSS/JS) -->
                <div class="user-block user-nav-mb">
                   <div class="guest-option">
-                     <div class="user_name">Hello <?= $user_info->username ?? 'User' ?><br><br></div>
+                     <div class="user_name">Hello <?= esc($user_info->username ?? 'User') ?><br><br></div>
                       <a href="/profile">Profile</a>
                       <a href="/bookmarks">Bookmark</a>
                       <a href="/history">History</a>
