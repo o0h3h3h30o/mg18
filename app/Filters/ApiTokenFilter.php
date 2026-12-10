@@ -26,7 +26,9 @@ class ApiTokenFilter implements FilterInterface
         $given = $this->tokenFromRequest($request);
 
         if ($given === '' || !hash_equals($expected, $given)) {
-            log_message('warning', sprintf(
+            // 'error', not 'warning': the production log threshold is 4, so a
+            // warning would be dropped and rejected calls would leave no trace.
+            log_message('error', sprintf(
                 'API token rejected: path=%s ip=%s',
                 $request->getUri()->getPath(),
                 $request->getIPAddress()
