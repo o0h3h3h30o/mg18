@@ -48,16 +48,16 @@ $routes->get('changePass', 'User::changePassword');
 $routes->post('changePass', 'User::updatePassword');
 
 // API & AJAX
-$routes->post('apiAddChapter', 'Manga::apiAddChapter');
+$routes->post('apiAddChapter', 'Manga::apiAddChapter', ['filter' => 'apitoken']);
 // DISABLED - no auth, XSS risk. Uncomment when needed.
 // $routes->post('api/upsert-manga', 'Manga::apiUpsertManga');
-$routes->post('api/insert-chapter', 'Manga::apiInsertChapter');
+$routes->post('api/insert-chapter', 'Manga::apiInsertChapter', ['filter' => 'apitoken']);
 // Alias routes without slash (in case proxy blocks /api/ paths)
 // $routes->post('apiUpsertManga', 'Manga::apiUpsertManga');
-$routes->post('apiInsertChapter', 'Manga::apiInsertChapter');
-$routes->get('api/chapters-need-crawl', 'Manga::apiChaptersNeedCrawl');
-$routes->get('apiChaptersNeedCrawl', 'Manga::apiChaptersNeedCrawl');
-$routes->get('api/manga-by-source', 'Manga::apiMangaBySource');
+$routes->post('apiInsertChapter', 'Manga::apiInsertChapter', ['filter' => 'apitoken']);
+$routes->get('api/chapters-need-crawl', 'Manga::apiChaptersNeedCrawl', ['filter' => 'apitoken']);
+$routes->get('apiChaptersNeedCrawl', 'Manga::apiChaptersNeedCrawl', ['filter' => 'apitoken']);
+$routes->get('api/manga-by-source', 'Manga::apiMangaBySource', ['filter' => 'apitoken']);
 $routes->get('search', 'Home::search');
 $routes->get('apisearch', 'Home::search2');
 $routes->post('api/track-view', 'Manga::trackView');
